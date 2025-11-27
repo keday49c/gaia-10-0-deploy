@@ -1,174 +1,93 @@
-/**
- * Serviço de API para comunicação com o backend Gaia
- */
+import axios from 'axios';
+import { useGaiaStore } from '../store/useGaiaStore';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+// Configuração base do Axios
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3001/api', // Usar variável de ambiente
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
 
-interface ApiResponse<T> {
+// Interceptor de Requisição: Adiciona o token JWT
+api.interceptors.request.use(
+  (config) => {
+    const { apiKey } = useGaiaStore.getState();
+    if (apiKey) {
+      // O token JWT é armazenado como 'apiKey' no Zustand
+      config.headers.Authorization = `Bearer ${apiKey}`;
+    }
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// Interceptor de Resposta: Trata erros 401/403
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const { logout } = useGaiaStore.getState();
+    const status = error.response ? error.response.status : null;
+
+    if (status === 401 || status === 403) {
+      // Token expirado ou inválido. Desloga o usuário.
+      logout();
+      // TODO: Adicionar lógica de notificação (toast) no componente de erro global
+      console.error('Token expirado ou inválido. Deslogando.');
+    }
+
+    // Loga o erro silenciosamente
+    console.error('Erro de API:', error.response?.data?.message || error.message);
+
+    return Promise.reject(error);
+  }
+);
+
+// Tipos para as respostas da API
+interface AuthResponse {
+  message: string;
+  token: string;
+}
+
+interface APIResult<T> {
   success: boolean;
   message?: string;
   data?: T;
-  error?: string;
 }
 
-/**
- * Faz uma requisição para o backend
- */
-async function apiRequest<T>(
-  endpoint: string,
-  options: RequestInit = {}
-): Promise<ApiResponse<T>> {
-  const url = `${API_BASE_URL}${endpoint}`;
-  const token = localStorage.getItem('gaia_token');
-
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...options.headers,
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
+// Função utilitária para lidar com a resposta da API
+const handleResponse = async <T>(promise: Promise<any>): Promise<APIResult<T>> => {
   try {
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error(`Erro na API: ${response.status}`, data);
-      return {
-        success: false,
-        message: data.message || 'Erro na requisição',
-        error: data.error,
-      };
-    }
-
-    return data;
+    const response = await promise;
+    return {
+      success: true,
+      data: response.data as T,
+    };
   } catch (error) {
-    console.error('Erro ao fazer requisição:', error);
+    const message = axios.isAxiosError(error) 
+      ? error.response?.data?.message || error.message
+      : 'Erro desconhecido.';
     return {
       success: false,
-      message: 'Erro ao conectar com o servidor',
-      error: error instanceof Error ? error.message : 'Unknown error',
+      message: message,
     };
   }
-}
+};
 
-/**
- * Faz login no backend
- */
-export async function login(email: string, senha: string): Promise<ApiResponse<{
-  token: string;
-  userId: string;
-  email: string;
-}>> {
-  return apiRequest('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, senha }),
-  });
-}
+// Funções de Autenticação
+export const login = (email: string, password: string): Promise<APIResult<AuthResponse>> => {
+  return handleResponse(api.post('/auth/login', { email, password }));
+};
 
-/**
- * Registra um novo usuário
- */
-export async function register(email: string, senha: string): Promise<ApiResponse<{
-  token: string;
-  userId: string;
-  email: string;
-}>> {
-  return apiRequest('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ email, senha }),
-  });
-}
+export const register = (email: string, password: string): Promise<APIResult<AuthResponse>> => {
+  return handleResponse(api.post('/auth/signup', { email, password }));
+};
 
-/**
- * Salva as chaves de API
- */
-export async function saveApiKeys(
-  google_ads?: string,
-  instagram?: string,
-  whatsapp?: string
-): Promise<ApiResponse<{ userId: string; email: string }>> {
-  return apiRequest('/keys/salvar', {
-    method: 'POST',
-    body: JSON.stringify({
-      google_ads,
-      instagram,
-      whatsapp,
-    }),
-  });
-}
+// Funções de Campanhas (Exemplo)
+export const getCampaigns = (): Promise<APIResult<any[]>> => {
+  return handleResponse(api.get('/campaigns'));
+};
 
-/**
- * Busca os dados do usuário com chaves descriptografadas
- */
-export async function getMyData(): Promise<ApiResponse<{
-  usuario: {
-    id: string;
-    email: string;
-    criadoEm: string;
-    atualizadoEm: string;
-  };
-  chaves: {
-    google_ads?: string;
-    instagram?: string;
-    whatsapp?: string;
-  };
-  logs: Array<{
-    id: string;
-    ip_address: string;
-    acao: string;
-    timestamp: string;
-    detalhes: any;
-  }>;
-}>> {
-  return apiRequest('/keys/meus-dados', {
-    method: 'GET',
-  });
-}
-
-/**
- * Verifica a saúde do servidor
- */
-export async function checkHealth(): Promise<ApiResponse<{
-  status: string;
-  timestamp: string;
-}>> {
-  return apiRequest('/health', {
-    method: 'GET',
-  });
-}
-
-/**
- * Salva o token no localStorage
- */
-export function saveToken(token: string): void {
-  localStorage.setItem('gaia_token', token);
-}
-
-/**
- * Recupera o token do localStorage
- */
-export function getToken(): string | null {
-  return localStorage.getItem('gaia_token');
-}
-
-/**
- * Remove o token do localStorage
- */
-export function removeToken(): void {
-  localStorage.removeItem('gaia_token');
-}
-
-/**
- * Verifica se o usuário está autenticado
- */
-export function isAuthenticated(): boolean {
-  return getToken() !== null;
-}
-
+export default api;

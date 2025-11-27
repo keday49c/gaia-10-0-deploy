@@ -1,0 +1,25 @@
+# Ignorar diretórios de módulos
+node_modules
+**/node_modules
+
+# Ignorar arquivos de log e temporários
+npm-debug.log
+yarn-error.log
+.DS_Store
+.env
+.env.*
+logs
+**/logs
+
+# Ignorar diretórios de build
+dist
+**/dist
+
+# Ignorar arquivos de configuração do editor
+.vscode
+.idea
+
+# Ignorar arquivos de teste e documentação
+test
+tests
+docs

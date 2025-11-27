@@ -1,19 +1,19 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useGaiaStore } from '@/store/useGaiaStore';
+import api from '@/lib/api';
 import { Plus, Zap, TrendingUp, Loader2 } from 'lucide-react';
 
 interface Campaign {
-  id: string;
-  titulo: string;
-  orcamento: number;
-  status: string;
-  plataformas: any;
-  criado_em: string;
+  id: number;
+  name: string;
+  status: 'draft' | 'active' | 'archived';
+  // Adicionar outros campos conforme necessário
 }
 
 export default function Campaigns() {
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const { campaigns, setCampaigns } = useGaiaStore();
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -27,55 +27,42 @@ export default function Campaigns() {
     interesses: '',
   });
 
-  useEffect(() => {
-    loadCampaigns();
-  }, []);
+    const [loading, setLoading] = useState(false);
 
+  // Carrega campanhas do Zustand (já carregadas no Dashboard)
+  // Se precisar recarregar, pode-se chamar a função da API aqui
   const loadCampaigns = async () => {
+    setLoading(true);
     try {
-      const token = localStorage.getItem('gaia_token');
-      const response = await fetch('http://localhost:3001/campaigns/lista', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json();
-      if (data.success) {
-        setCampaigns(data.data || []);
-      }
+      const response = await api.get('/campaigns');
+      setCampaigns(response.data);
     } catch (err) {
-      console.error('Erro ao carregar campanhas:', err);
+      console.error('Erro ao recarregar campanhas:', err);
+    } finally {
+      setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // Recarrega campanhas ao entrar na página
+    loadCampaigns();
+  }, []);
 
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      const token = localStorage.getItem('gaia_token');
-      const publico = {
-        cidades: formData.cidades.split(',').map((c) => c.trim()),
-        idade_min: parseInt(formData.idade_min),
-        idade_max: parseInt(formData.idade_max),
-        interesses: formData.interesses.split(',').map((i) => i.trim()),
+      // Apenas os campos 'name' e 'status' são obrigatórios no backend
+      const payload = {
+        name: formData.titulo,
+        status: 'draft', // Nova campanha começa como rascunho
+        // Outros campos podem ser adicionados ao payload se o backend for atualizado
       };
 
-      const response = await fetch('http://localhost:3001/campaigns/criar', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          titulo: formData.titulo,
-          descricao: formData.descricao,
-          orcamento: parseFloat(formData.orcamento),
-          texto: formData.texto,
-          publico,
-        }),
-      });
+      const response = await api.post('/campaigns', payload);
 
-      const data = await response.json();
-      if (data.success) {
+      if (response.status === 201) {
         alert('Campanha criada com sucesso!');
         setFormData({
           titulo: '',
@@ -89,41 +76,33 @@ export default function Campaigns() {
         });
         setShowForm(false);
         loadCampaigns();
+      } else {
+        alert('Erro ao criar campanha: ' + response.data.message);
       }
     } catch (err) {
+      console.error('Erro ao criar campanha:', err);
       alert('Erro ao criar campanha');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDispararCampanha = async (campaignId: string) => {
+  const handleDispararCampanha = async (campaignId: number) => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('gaia_token');
-      const response = await fetch('http://localhost:3001/campaigns/disparar', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          campaign_id: campaignId,
-          plataformas: {
-            instagram: true,
-            google_ads: true,
-            tiktok: true,
-            whatsapp: true,
-          },
-        }),
+      // Rota de disparo de campanha (simulada)
+      const response = await api.post(`/campaigns/${campaignId}/disparar`, {
+        // Payload de disparo
       });
 
-      const data = await response.json();
-      if (data.success) {
+      if (response.status === 200) {
         alert('Campanha disparada com sucesso!');
         loadCampaigns();
+      } else {
+        alert('Erro ao disparar campanha: ' + response.data.message);
       }
     } catch (err) {
+      console.error('Erro ao disparar campanha:', err);
       alert('Erro ao disparar campanha');
     } finally {
       setLoading(false);
@@ -258,17 +237,17 @@ export default function Campaigns() {
             <div key={campaign.id} className="bg-white rounded-lg shadow-lg p-6">
               <div className="flex items-start justify-between mb-4">
                 <div>
-                  <h3 className="text-xl font-bold text-gray-800">{campaign.titulo}</h3>
+                  <h3 className="text-xl font-bold text-gray-800">{campaign.name}</h3>
                   <p className="text-sm text-gray-500">
-                    Criado em {new Date(campaign.criado_em).toLocaleDateString('pt-BR')}
+                    ID: {campaign.id}
                   </p>
                 </div>
                 <span
                   className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                    campaign.status === 'ativo'
+                    campaign.status === 'active'
                       ? 'bg-green-100 text-green-800'
-                      : campaign.status === 'pausada'
-                        ? 'bg-red-100 text-red-800'
+                      : campaign.status === 'draft'
+                        ? 'bg-yellow-100 text-yellow-800'
                         : 'bg-gray-100 text-gray-800'
                   }`}
                 >
@@ -278,18 +257,15 @@ export default function Campaigns() {
 
               <div className="mb-4 p-3 bg-gray-50 rounded">
                 <p className="text-sm text-gray-600">
-                  <strong>Orçamento:</strong> R$ {campaign.orcamento.toFixed(2)}
+                  <strong>Status:</strong> {campaign.status}
                 </p>
                 <p className="text-sm text-gray-600 mt-1">
-                  <strong>Plataformas:</strong>{' '}
-                  {Object.keys(campaign.plataformas || {})
-                    .filter((k) => campaign.plataformas[k])
-                    .join(', ') || 'Nenhuma'}
+                  <strong>Próxima Ação:</strong> {campaign.status === 'draft' ? 'Disparar' : 'Ver Relatório'}
                 </p>
               </div>
 
               <div className="flex gap-2">
-                {campaign.status === 'rascunho' && (
+                {campaign.status === 'draft' && (
                   <Button
                     onClick={() => handleDispararCampanha(campaign.id)}
                     className="flex-1 bg-green-600 hover:bg-green-700 text-white flex items-center justify-center gap-2"

@@ -4,7 +4,8 @@ import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
+import { useGaiaStore } from "./store/useGaiaStore";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import AdminPanel from "./pages/AdminPanel";
@@ -22,6 +23,14 @@ function Router({
   onLogin: () => void;
   onLogout: () => void;
 }) {
+  // useEffect para simular a inicialização do estado do Zustand com o localStorage
+  // Isso é necessário porque o Zustand-persist carrega o estado de forma assíncrona
+  const { login, apiKey } = useGaiaStore();
+  useEffect(() => {
+    if (apiKey) {
+      login(apiKey);
+    }
+  }, [apiKey, login]);
   if (!isLoggedIn) {
     return <Login onLoginSuccess={onLogin} />;
   }
@@ -42,32 +51,15 @@ function Router({
 }
 
 function App() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    const adminMode = localStorage.getItem("gaia_admin") === "true";
-    const token = localStorage.getItem("gaia_token");
-
-    if (adminMode) {
-      setIsAdmin(true);
-      setIsLoggedIn(true);
-    } else if (token) {
-      setIsLoggedIn(true);
-    }
-  }, []);
+  const { logged, logout } = useGaiaStore();
+  const isAdmin = false; // A lógica de admin será removida ou refeita no backend
 
   const handleLogin = () => {
-    const adminMode = localStorage.getItem("gaia_admin") === "true";
-    setIsAdmin(adminMode);
-    setIsLoggedIn(true);
+    // O login agora é tratado diretamente pelo useGaiaStore
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("gaia_admin");
-    localStorage.removeItem("gaia_token");
-    setIsAdmin(false);
-    setIsLoggedIn(false);
+    logout();
   };
 
   return (
@@ -76,7 +68,7 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <Router
-            isLoggedIn={isLoggedIn}
+            isLoggedIn={logged}
             isAdmin={isAdmin}
             onLogin={handleLogin}
             onLogout={handleLogout}

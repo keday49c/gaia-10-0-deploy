@@ -2,77 +2,44 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LogOut, Loader2 } from 'lucide-react';
-import { saveApiKeys, getMyData, removeToken } from '@/lib/api';
+import { getCampaigns } from '@/lib/api';
+import { useGaiaStore } from '@/store/useGaiaStore';
+import { clearAllData } from '@/lib/crypto';
 
 interface DashboardProps {
   onLogout: () => void;
 }
 
 export default function Dashboard({ onLogout }: DashboardProps) {
-  const [googleAdsKey, setGoogleAdsKey] = useState('');
-  const [instagramKey, setInstagramKey] = useState('');
-  const [whatsappKey, setWhatsappKey] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [userData, setUserData] = useState<any>(null);
+  const { logout, setCampaigns } = useGaiaStore();
+    const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const { campaigns } = useGaiaStore();
 
   useEffect(() => {
-    loadUserData();
+    loadCampaigns();
   }, []);
 
-  const loadUserData = async () => {
-    try {
-      const response = await getMyData();
-      if (response.success && response.data) {
-        setUserData(response.data);
-        if (response.data.chaves) {
-          setGoogleAdsKey(response.data.chaves.google_ads || '');
-          setInstagramKey(response.data.chaves.instagram || '');
-          setWhatsappKey(response.data.chaves.whatsapp || '');
-        }
-      }
-    } catch (err) {
-      console.error('Erro ao carregar dados:', err);
-    }
-  };
-
-  const handleSave = async () => {
-    setError('');
+  const loadCampaigns = async () => {
     setLoading(true);
-
     try {
-      if (!googleAdsKey && !instagramKey && !whatsappKey) {
-        setError('Forneca pelo menos uma chave de API');
-        setLoading(false);
-        return;
+      const response = await getCampaigns();
+      if (response.success && response.data) {
+        setCampaigns(response.data);
+      } else {
+        setError(response.message || 'Erro ao carregar campanhas.');
       }
-
-      const response = await saveApiKeys(googleAdsKey, instagramKey, whatsappKey);
-
-      if (!response.success) {
-        setError(response.message || 'Erro ao salvar chaves');
-        setLoading(false);
-        return;
-      }
-
-      console.log('=== GAIA - API KEYS SALVAS ===');
-      console.log('Google Ads Key:', googleAdsKey);
-      console.log('Instagram Key:', instagramKey);
-      console.log('WhatsApp Key:', whatsappKey);
-      console.log('Timestamp:', new Date().toISOString());
-      console.log('================================');
-
-      await loadUserData();
-      setLoading(false);
-      alert('Chaves salvas com sucesso!');
     } catch (err) {
-      setError('Erro ao salvar chaves. Tente novamente.');
+      console.error('Erro ao carregar campanhas:', err);
+      setError('Erro ao carregar campanhas. Verifique o console.');
+    } finally {
       setLoading(false);
     }
   };
 
   const handleLogout = () => {
-    removeToken();
+    logout();
+    clearAllData(); // Limpa o localStorage completamente
     onLogout();
   };
 
@@ -105,117 +72,54 @@ export default function Dashboard({ onLogout }: DashboardProps) {
         )}
 
         <div className="bg-white rounded-lg shadow-lg p-8">
-          <h2 className="text-2xl font-bold text-gray-800 mb-6">
-            Configuracao de Chaves de API
+<h2 className="text-2xl font-bold text-gray-800 mb-6">
+            Minhas Campanhas ({campaigns.length})
           </h2>
 
-          <div className="space-y-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Chave Google Ads
-              </label>
-              <Input
-                type="password"
-                value={googleAdsKey}
-                onChange={(e) => setGoogleAdsKey(e.target.value)}
-                placeholder="Cole sua chave de API do Google Ads"
-                className="w-full"
-                disabled={loading}
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Sera criptografada e armazenada com seguranca
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Chave Instagram
-              </label>
-              <Input
-                type="password"
-                value={instagramKey}
-                onChange={(e) => setInstagramKey(e.target.value)}
-                placeholder="Cole sua chave de API do Instagram"
-                className="w-full"
-                disabled={loading}
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Sera criptografada e armazenada com seguranca
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Chave WhatsApp
-              </label>
-              <Input
-                type="password"
-                value={whatsappKey}
-                onChange={(e) => setWhatsappKey(e.target.value)}
-                placeholder="Cole sua chave de API do WhatsApp"
-                className="w-full"
-                disabled={loading}
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Sera criptografada e armazenada com seguranca
-              </p>
-            </div>
-
-            <div className="pt-4">
-              <Button
-                onClick={handleSave}
-                className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2 flex items-center justify-center gap-2"
-                disabled={loading}
-              >
-                {loading && <Loader2 size={18} className="animate-spin" />}
-                {loading ? 'Salvando...' : 'Salvar Chaves'}
-              </Button>
-              <p className="text-xs text-gray-500 mt-2">
-                As chaves serao criptografadas com AES-256 no backend
-              </p>
-            </div>
+          <div className="space-y-4">
+            {loading ? (
+              <div className="flex items-center justify-center p-8">
+                <Loader2 size={24} className="animate-spin text-blue-600" />
+                <span className="ml-2 text-gray-600">Carregando campanhas...</span>
+              </div>
+            ) : error ? (
+              <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative" role="alert">
+                <strong className="font-bold">Erro!</strong>
+                <span className="block sm:inline"> {error}</span>
+              </div>
+            ) : campaigns.length === 0 ? (
+              <div className="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded relative" role="alert">
+                <strong className="font-bold">Atenção!</strong>
+                <span className="block sm:inline"> Nenhuma campanha encontrada. Crie uma nova.</span>
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {campaigns.map((campaign) => (
+                  <li key={campaign.id} className="p-4 border rounded-lg shadow-sm flex justify-between items-center">
+                    <span className="font-medium text-gray-800">{campaign.name}</span>
+                    <span className={`px-3 py-1 text-xs font-semibold rounded-full ${
+                      campaign.status === 'active' ? 'bg-green-100 text-green-800' :
+                      campaign.status === 'draft' ? 'bg-yellow-100 text-yellow-800' :
+                      'bg-gray-100 text-gray-800'
+                    }`}>
+                      {campaign.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="mt-8 p-4 bg-blue-50 border border-blue-200 rounded-lg">
             <h3 className="font-semibold text-blue-900 mb-2">
-              Info Informacoes de Seguranca
+              Informações de Segurança
             </h3>
             <ul className="text-sm text-blue-800 space-y-1">
-              <li>• Suas chaves sao criptografadas com AES-256 no backend</li>
-              <li>• Armazenadas com seguranca no banco de dados PostgreSQL</li>
-              <li>• Acessadas apenas com seu JWT valido</li>
-              <li>• Todos os acessos sao registrados em logs</li>
-              <li>• Rate limiting protege contra ataques de forca bruta</li>
+              <li>• O acesso é controlado por um JWT com validade de 24h.</li>
+              <li>• As chaves de API de terceiros são armazenadas criptografadas no banco de dados.</li>
+              <li>• A lógica de autenticação foi movida para o backend.</li>
             </ul>
           </div>
-
-          {userData && (
-            <div className="mt-8 p-4 bg-gray-50 border border-gray-200 rounded-lg">
-              <h3 className="font-semibold text-gray-900 mb-3">Seus Dados</h3>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-gray-600 font-semibold">E-mail</p>
-                  <p className="text-gray-800">{userData.usuario?.email}</p>
-                </div>
-                <div>
-                  <p className="text-gray-600 font-semibold">ID</p>
-                  <p className="text-gray-800 font-mono text-xs">
-                    {userData.usuario?.id?.substring(0, 8)}...
-                  </p>
-                </div>
-                <div>
-                  <p className="text-gray-600 font-semibold">Criado em</p>
-                  <p className="text-gray-800 text-xs">
-                    {new Date(userData.usuario?.criadoEm).toLocaleDateString('pt-BR')}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-gray-600 font-semibold">Acessos Recentes</p>
-                  <p className="text-gray-800">{userData.logs?.length || 0}</p>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

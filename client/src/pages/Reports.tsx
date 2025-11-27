@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import api from '@/lib/api';
 import { TrendingUp, TrendingDown, DollarSign, Eye, MousePointer } from 'lucide-react';
 
 interface Metric {
@@ -24,18 +25,16 @@ export default function Reports({ campaignId }: ReportProps) {
     return () => clearInterval(interval);
   }, [campaignId]);
 
-  const loadMetrics = async () => {
+    const loadMetrics = async () => {
     try {
-      const token = localStorage.getItem('gaia_token');
       if (!campaignId) return;
 
-      const response = await fetch(`http://localhost:3001/campaigns/${campaignId}/metricas`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      // Simulação de chamada de API para métricas
+      // Em um cenário real, a rota seria: /api/campaigns/:campaignId/metrics
+      const response = await api.get(`/campaigns/${campaignId}/metrics`);
 
-      const data = await response.json();
-      if (data.success && data.data.length > 0) {
-        setMetrics(data.data);
+      if (response.data && response.data.length > 0) {
+        setMetrics(response.data);
       }
     } catch (err) {
       console.error('Erro ao carregar métricas:', err);

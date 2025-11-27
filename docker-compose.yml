@@ -6,16 +6,17 @@ services:
     image: postgres:15-alpine
     container_name: gaia-postgres
     environment:
-      POSTGRES_USER: gaia_user
-      POSTGRES_PASSWORD: gaia_password
-      POSTGRES_DB: gaia_db
+      POSTGRES_USER: ${PGUSER:-gaia_user}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-gaia_password}
+      POSTGRES_DB: ${PGDATABASE:-gaia_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+      # O schema.sql será executado automaticamente pelo entrypoint do postgres
+      - ./server/src/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U gaia_user"]
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-gaia_user}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -26,38 +27,66 @@ services:
   backend:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.backend
     container_name: gaia-backend
     environment:
-      DATABASE_URL: postgresql://gaia_user:gaia_password@postgres:5432/gaia_db
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_USER: gaia_user
-      DB_PASSWORD: gaia_password
-      DB_NAME: gaia_db
-      JWT_SECRET: gaia-super-secret-jwt-key-2025-change-in-production
-      JWT_EXPIRATION: 15m
+      # Variáveis de Conexão com o DB (usando o nome do serviço 'postgres')
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${PGUSER:-gaia_user}
+      PGPASSWORD: ${PGPASSWORD:-gaia_password}
+      PGDATABASE: ${PGDATABASE:-gaia_db}
+      
+      # Variáveis de Segurança (IMPORTANTE: Usar .env para valores reais)
+      JWT_SECRET: ${JWT_SECRET:-gaia-super-secret-jwt-key-2025-change-in-production}
+      AES_SECRET_KEY: ${AES_SECRET_KEY:-gaia-aes-secret-key-2025-change-in-production}
+      
+      # Variáveis do Servidor
       PORT: 3001
       NODE_ENV: development
-      AES_SECRET_KEY: gaia-aes-secret-key-2025-change-in-production
-      CORS_ORIGIN: http://localhost:3000
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080} # Frontend rodará na porta 8080
+      
     ports:
       - "3001:3001"
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
-      - ./server/src:/app/src
-      - /app/node_modules
+      # Mapeamento para desenvolvimento (hot-reload)
+      - ./server/src:/app/src 
+      # Volume para uploads (persistência de imagens)
+      - gaia_uploads:/app/uploads 
+      # Volume para logs
+      - gaia_logs:/app/logs 
     networks:
       - gaia-network
-    command: npm run dev
+    # Comando para desenvolvimento com hot-reload
+    command: pnpm run dev
+
+  # React Frontend (Nginx)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        # Injeta a URL da API no build do frontend
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3001/api}
+    container_name: gaia-frontend
+    ports:
+      - "8080:80" # Porta 8080 solicitada no prompt
+    depends_on:
+      - backend
+    networks:
+      - gaia-network
 
 volumes:
   postgres_data:
+    driver: local
+  gaia_uploads:
+    driver: local
+  gaia_logs:
     driver: local
 
 networks:
   gaia-network:
     driver: bridge
-
